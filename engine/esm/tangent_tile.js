@@ -6,7 +6,7 @@
 import { ss } from "./ss.js";
 import { registerType } from "./typesystem.js";
 import { tileCacheRemoveFromQueue, tileDemEnabled, tilePrepDevice, useGlVersion2 } from "./render_globals.js";
-import { Vector3d, PositionTexture } from "./double3d.js";
+import { Vector3d, PositionTexture, ConvexHull } from "./double3d.js";
 import { WEBGL } from "./graphics/webgl_constants.js";
 import { RenderTriangle } from "./render_triangle.js";
 import { FitsImage } from "./layers/fits_image.js";
@@ -62,6 +62,79 @@ var TangentTile$ = {
         var distVect = this.geoTo3dTan(latMin, lngMin);
         distVect.subtract(this.sphereCenter);
         this.sphereRadius = distVect.length();
+        this._fitBoundsToParentDem();
+    },
+
+    // The bounds above lie on the tangent plane at the reference radius. A
+    // planet study's mesh sits on its DEM, which can be kilometres lower (the
+    // floor of Tycho is ~3.2 km below the Moon's datum). Zoomed in over such
+    // ground the eye is below the datum too, so deep tiles' bounding spheres
+    // end up behind the camera: they fail the frustum test, are never
+    // requested, and only a patch of the study draws. When the parent's DEM
+    // is known (it always is once the parent can draw, which is when its
+    // children are made), move the bounds to this quadrant's heights.
+    _fitBoundsToParentDem: function () {
+        var parent = this.parent;
+        if (!(parent instanceof TangentTile)) {
+            return;
+        }
+        var dem = parent.demFile;
+        if (dem == null || dem.length !== 289) {
+            return;
+        }
+        var planetLike = this.dataset.get_dataSetType() === 0 || this.dataset.get_dataSetType() === 1; // Earth, Planet
+        if (!planetLike) {
+            return;
+        }
+
+        // The parent's 17×17 grid (row 0 north, col 0 at tile X's low edge)
+        // covers this tile with its 9×9 quadrant.
+        var row0 = (this.tileY % 2) * 8;
+        var col0 = (this.tileX % 2) * 8;
+        var lo = Infinity;
+        var hi = -Infinity;
+        var total = 0;
+        for (var r = row0; r <= row0 + 8; r++) {
+            for (var c = col0; c <= col0 + 8; c++) {
+                var h = dem[r * 17 + c];
+                if (!isFinite(h)) {
+                    return;
+                }
+                lo = Math.min(lo, h);
+                hi = Math.max(hi, h);
+                total += h;
+            }
+        }
+        var mean = total / 81;
+        // The parent's grid is coarser than this tile's own: leave room for
+        // relief between its samples.
+        var pad = (hi - lo) * 0.25;
+        lo -= pad;
+        hi += pad;
+
+        var radius = Tile.defaultDemScaleFactor(this.dataset);
+        var lift = function (p, altitude) {
+            var s = (1 + altitude / radius) / p.length();
+            return Vector3d.create(p.x * s, p.y * s, p.z * s);
+        };
+        var edges = this.getLatLngEdges();
+        var center = this.geoTo3dTan((edges.latMin + edges.latMax) / 2, (edges.lngMin + edges.lngMax) / 2);
+        var corners = [this.topLeft, this.topRight, this.bottomLeft, this.bottomRight];
+        // Corners at both height limits, and the middle at the top one (the
+        // surface bulges above the chord between corners).
+        var points = [lift(center, hi)];
+        for (var i = 0; i < 4; i++) {
+            points.push(lift(corners[i], lo));
+            points.push(lift(corners[i], hi));
+        }
+        var result = ConvexHull.findEnclosingSphere(points);
+        this.sphereCenter = result.center;
+        this.sphereRadius = result.radius;
+        // isTileBigEnough projects these.
+        this.topLeft = lift(this.topLeft, mean);
+        this.topRight = lift(this.topRight, mean);
+        this.bottomLeft = lift(this.bottomLeft, mean);
+        this.bottomRight = lift(this.bottomRight, mean);
     },
 
     computeBoundingSphereBottomsUp: function () {
