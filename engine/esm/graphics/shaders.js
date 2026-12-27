@@ -1398,7 +1398,7 @@ TileShader.init = function (renderContext) {
 
         uniform mat4 uMVMatrix;
         uniform mat4 uPMatrix;
-        uniform vec3 uCenterScreen;
+        uniform vec4 uCenterScreen;
         uniform vec3 uCenterWorld;
 
         varying vec2 vTextureCoord;
@@ -1409,7 +1409,7 @@ TileShader.init = function (renderContext) {
             vec3 normal;
 
             if (length(uCenterWorld) > 0.00001) {
-                gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 0.0) + vec4(uCenterScreen, 1.0);
+                gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 0.0) + uCenterScreen;
                 vCamVector = normalize((mat3(uMVMatrix) * (aVertexPosition + uCenterWorld)).xyz);
                 normal = normalize(aVertexPosition + uCenterWorld);
             } else {
@@ -1508,10 +1508,12 @@ TileShader.bindTile = function (renderContext, vertexBuffer, texture, centerWorl
 
     // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
     if (centerWorld.lengthSq() > 0.001) {
-        var centerScreen = TileShader._WVP.transform(centerWorld);
-        gl.uniform3f(TileShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
+        // Not divided by w: the shader adds the tile's vertices to this, and w
+        // is only 1 if the center is at unit depth from the camera.
+        var centerScreen = TileShader._WVP.transformToClipSpace(centerWorld);
+        gl.uniform4f(TileShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z, centerScreen.w);
     } else {
-        gl.uniform3f(TileShader.centerScreenLoc, 0, 0, 0);
+        gl.uniform4f(TileShader.centerScreenLoc, 0, 0, 0, 0);
     }
     gl.uniform3f(TileShader.centerWorldLoc, centerWorld.x, centerWorld.y, centerWorld.z);
 
@@ -1640,13 +1642,13 @@ FitsShader.init = function (renderContext) {
 
         uniform mat4 uMVMatrix;
         uniform mat4 uPMatrix;
-        uniform vec3 uCenterScreen;
+        uniform vec4 uCenterScreen;
 
         out vec2 vTextureCoord;
 
         void main(void) {
             if(length(uCenterScreen) > 0.0000001) {
-                    gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 0.0) + vec4(uCenterScreen, 1.0);
+                    gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 0.0) + uCenterScreen;
             } else {
                     gl_Position = uPMatrix * uMVMatrix * vec4(aVertexPosition, 1.0);
             }
@@ -1741,10 +1743,12 @@ FitsShader.bindTile = function (renderContext, vertexBuffer, texture, centerWorl
 
     // "This would be clearer by making the 'centerWorld' parameter optional. Unfortunately, that's not allowed in C# 2.0"
     if (centerWorld.lengthSq() > 0.001) {
-        var centerScreen = FitsShader._WVP.transform(centerWorld);
-        gl.uniform3f(FitsShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z);
+        // Not divided by w: the shader adds the tile's vertices to this, and w
+        // is only 1 if the center is at unit depth from the camera.
+        var centerScreen = FitsShader._WVP.transformToClipSpace(centerWorld);
+        gl.uniform4f(FitsShader.centerScreenLoc, centerScreen.x, centerScreen.y, centerScreen.z, centerScreen.w);
     } else {
-        gl.uniform3f(FitsShader.centerScreenLoc, 0, 0, 0);
+        gl.uniform4f(FitsShader.centerScreenLoc, 0, 0, 0, 0);
     }
 
     gl.bindBuffer(WEBGL.ARRAY_BUFFER, vertexBuffer);
