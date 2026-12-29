@@ -1164,6 +1164,16 @@ var Matrix3d$ = {
         return temp;
     },
 
+    // Like `transform`, but without the division by w.
+    transformToClipSpace: function (point) {
+        return new Vector4d(
+            point.x * this.get_m11() + point.y * this.get_m21() + point.z * this.get_m31() + this.get_m41(),
+            point.x * this.get_m12() + point.y * this.get_m22() + point.z * this.get_m32() + this.get_m42(),
+            point.x * this.get_m13() + point.y * this.get_m23() + point.z * this.get_m33() + this.get_m43(),
+            point.x * this.get_m14() + point.y * this.get_m24() + point.z * this.get_m34() + this.get_m44(),
+        );
+    },
+
     _transformTo: function (input, output) {
         output.x = (((input.x * this._m11) + (input.y * this._m21)) + (input.z * this._m31)) + this._offsetX;
         output.y = (((input.x * this._m12) + (input.y * this._m22)) + (input.z * this._m32)) + this._offsetY;
